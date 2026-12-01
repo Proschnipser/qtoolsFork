@@ -40,7 +40,7 @@ def plot_histogram(weights, title,subtitle, out_path, color="lightblue", bins='a
     plt.savefig(out_path, dpi=150)
     plt.close(fig)
     
-def makeheatmaps(data,n, typ, title=False,saveto=False):#, gridspec_kw={'width_ratios': [1, 1, 1,1,1, 0.1]}
+def makeheatmaps(data,n, typ,out_path, title=False,saveto=False):#, gridspec_kw={'width_ratios': [1, 1, 1,1,1, 0.1]}
     fig, ax = plt.subplots(1,data.shape[1],figsize=(30,20), layout='constrained',squeeze=False)
     print(data.shape)
     ax = ax[0]
@@ -180,103 +180,117 @@ def wald_tests_on_tree(tree, leaf_values,mode):
 
 #weightdir="/data/joscha/output/qtools/TANGO1_sheet_Helix_residues_no_outlier_names_thresh0aa_333_annotatedname/trained_models_test/2026_11_03__06_43_43/weights/"
 #outfile_prefix = "/data/joscha/output/qtools/TANGO1_sheet_Helix_residues_no_outlier_names_thresh0aa_333_annotatedname/"
-weightdir=sys.argv[1]
-positions=sys.argv[2]
 
-weightdir= re.sub(r"/+", "/", weightdir)
-outfile_prefix = "/".join(weightdir.split("/")[:-4])+"/"
-outfile_prefix2= "/".join(weightdir.split("/")[:-2])+"/"
-print(outfile_prefix)
-h5_file=weightdir+"m4_weights.h5"#sys.argv[1]
-out_path= h5_file.replace(".h5", "_histogram.png")
+def workflow(weightdir, outfile_prefix, outfile_prefix2, h5_file, epoch, positions):
+    out_path= h5_file.replace(".h5", "_histogram.png")
 
-tree_file= outfile_prefix+'tree_name.ph'
-features_file=weightdir.split("weights")[0]+"features/epoch_4.npz"
+    tree_file= outfile_prefix+'tree_name.ph'
+    features_file=weightdir.split("weights")[0]+f"features/epoch_{epoch}.npz"
 
 
-vector_file = outfile_prefix+"vectors.csv"
-data = pd.read_csv(vector_file)
-data['mtxvector'] = data['mtxvector'].apply(ast.literal_eval)
-mtxvectors = np.array(data['mtxvector'].tolist())
-avg_vector = mtxvectors.mean(axis=0)#.tolist()
+    vector_file = outfile_prefix+f"vectors.csv"
+    data = pd.read_csv(vector_file)
+    data['mtxvector'] = data['mtxvector'].apply(ast.literal_eval)
+    mtxvectors = np.array(data['mtxvector'].tolist())
+    avg_vector = mtxvectors.mean(axis=0)#.tolist()
 
-with h5py.File(h5_file, "r") as f:
-    def load_kernel(name, obj):
-        global weights
-        if 'dense' in name and 'kernel' in name and isinstance(obj, h5py.Dataset):
-            print(f"Layer path: {name}")
-            print(f"Weights shape: {obj.shape}")
-            weights = obj[:] # This is your numpy weight matrix
-            
+    with h5py.File(h5_file, "r") as f:
+        def load_kernel(name, obj):
+            global weights
+            if 'dense' in name and 'kernel' in name and isinstance(obj, h5py.Dataset):
+                print(f"Layer path: {name}")
+                print(f"Weights shape: {obj.shape}")
+                weights = obj[:] # This is your numpy weight matrix
+                
 
-    f.visititems(load_kernel)
-number_of_bins=100
-print(f"avg_input shape: {avg_vector.shape}  ",f"(must match weights.shape[0] = {weights.shape[0]})")
-features=np.load(features_file)["features"]
+        f.visititems(load_kernel)
+    number_of_bins=100
+    print(f"avg_input shape: {avg_vector.shape}  ",f"(must match weights.shape[0] = {weights.shape[0]})")
+    features=np.load(features_file)["features"]
 
 
 
-#result = mtxvectors[:, None, :] * weights.T[None, :, :]
-print(mtxvectors.shape)
-tree = Tree(tree_file, format=1)
-leaf_values,leaf_features = dict(),dict()
-leaf_names = sorted(tree.get_leaf_names(),key=lambda x: int(re.search(r"_(\d+)", x).group(1)))
-print(leaf_names)
-print(features.shape)
-for i in range(mtxvectors.shape[0]):
-    leaf_values[leaf_names[i]]= mtxvectors[i]
-    leaf_features[leaf_names[i]]=features[i]
-wald_on_distances=wald_tests_on_tree(tree,leaf_values, mode="distances")
+    #result = mtxvectors[:, None, :] * weights.T[None, :, :]
+    print(mtxvectors.shape)
+    tree = Tree(tree_file, format=1)
+    leaf_values,leaf_features = dict(),dict()
+    leaf_names = sorted(tree.get_leaf_names(),key=lambda x: int(re.search(r"_(\d+)", x).group(1)))
+    print(leaf_names)
+    print(features.shape)
+    for i in range(mtxvectors.shape[0]):
+        leaf_values[leaf_names[i]]= mtxvectors[i]
+        leaf_features[leaf_names[i]]=features[i]
+    wald_on_distances=wald_tests_on_tree(tree,leaf_values, mode="distances")
 
-wald_on_features=wald_tests_on_tree(tree, leaf_features,mode="features")
-print(wald_on_features)
-np.save(outfile_prefix2+"wald_on_distances.npy", wald_on_distances, allow_pickle=True)
-np.save(outfile_prefix2+"wald_on_features.npy", wald_on_features, allow_pickle=True)
+    wald_on_features=wald_tests_on_tree(tree, leaf_features,mode="features")
+    print(wald_on_features)
+    np.save(outfile_prefix2+f"wald_on_distances{epoch}.npy", wald_on_distances, allow_pickle=True)
+    np.save(outfile_prefix2+f"wald_on_features{epoch}.npy", wald_on_features, allow_pickle=True)
 
-title="35 Taxa of TANGO1 with 62 gap-free columns"
-entropy=shannon_entropy(weights)
-plot_histogram(weights, title,
-f"weights\n"+
-f"Entropy={entropy:.3f} bits", out_path, bins = number_of_bins)
+    title="35 Taxa of TANGO1 with 62 gap-free columns"
+    entropy=shannon_entropy(weights)
+    plot_histogram(weights, title,
+    f"weights\n"+
+    f"Entropy={entropy:.3f} bits", out_path, bins = number_of_bins)
 
 
-norm_weights= weights*avg_vector[:, None]
-print(norm_weights.shape)
-np.save(weightdir+"norm_weights.npy", norm_weights)
+    norm_weights= weights*avg_vector[:, None]
+    print(norm_weights.shape)
+    np.save(weightdir+f"/norm_weights{epoch}.npy", norm_weights)
 
-entropy_norm = shannon_entropy(norm_weights,bins=number_of_bins)
-print(f"Entropy of normalized weights: {entropy_norm:.4f} bits")
-plot_histogram(
-    norm_weights,title,
-    f"weights, normalized\n"+
-    f"Entropy={entropy_norm:.3f} bits",
-    out_path.replace(".png","_norm.png"),
-    color="chocolate",bins = number_of_bins
-)
+    entropy_norm = shannon_entropy(norm_weights,bins=number_of_bins)
+    print(f"Entropy of normalized weights: {entropy_norm:.4f} bits")
+    plot_histogram(
+        norm_weights,title,
+        f"weights, normalized\n"+
+        f"Entropy={entropy_norm:.3f} bits",
+        out_path.replace(".png","_norm.png"),
+        color="chocolate",bins = number_of_bins
+    )
 
-n=int((sqrt(8*len(avg_vector)+1)+1)/2)
-print("n=",n)
+    n=int((sqrt(8*len(avg_vector)+1)+1)/2)
+    print("n=",n)
 
-# makeheatmaps(weights,
-#              n, 
-#              "raw",
-#              title=title)
-# makeheatmaps(norm_weights,
-#              n, 
-#              "normalized",
-#              title=title)
-makeheatmaps(np.transpose(np.array([avg_vector])),
-             n, 
-             "averaged distances",
-             title=title,saveto=outfile_prefix+"avgdist.npy")
-makeheatmaps(weights*np.transpose(np.array([avg_vector])),
-              n, 
-              "normalized experiment",
-              title=title)
-makeheatmaps(weights,
-              n, 
-              "raw weights",
-              title=title)
-command=f"/data/joscha/Skripte/run-make-viewer.sh {outfile_prefix2} {positions}"
-print(command)
-os.system(command)
+    # makeheatmaps(weights,
+    #              n, 
+    #              "raw",
+    #              title=title)
+    # makeheatmaps(norm_weights,
+    #              n, 
+    #              "normalized",
+    #              title=title)
+    makeheatmaps(np.transpose(np.array([avg_vector])),
+                n,
+                f"averaged distances",
+                out_path,
+                title=title,
+                saveto=outfile_prefix+"avgdist.npy")
+    makeheatmaps(weights*np.transpose(np.array([avg_vector])),
+                n,
+                f"normalized experiment{epoch}",
+                out_path,
+                title=title)
+    makeheatmaps(weights,
+                n, 
+                f"raw weights{epoch}",
+                out_path,
+                title=title)
+    command=f"/data/joscha/Skripte/run-make-viewer.sh {outfile_prefix2} {positions} {epoch}"
+    print(command)
+    os.system(command)
+
+def main():
+    weightdir=sys.argv[1]
+    positions=sys.argv[2]
+    weightdir= re.sub(r"/+", "/", weightdir)
+    outfile_prefix = "/".join(weightdir.split("/")[:-4])+"/"
+    outfile_prefix2= "/".join(weightdir.split("/")[:-2])+"/"
+    print(outfile_prefix) 
+    for h5file in Path(weightdir).rglob("*.h5"):
+        if m := re.search(r"m(\d+)", h5file.stem):
+            epoch = m.group(1)
+        workflow(weightdir, outfile_prefix, outfile_prefix2, str(h5file), epoch, positions)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

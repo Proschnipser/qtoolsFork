@@ -11,6 +11,7 @@ from qtools.lossfunctions import  siamloss_siamnet, Xsq_SiamReg, siamloss, eloss
 from qtools.quartettroutines import siamesemodel, quartetmodel
 from qtools.data_tracking import metadata, mutationscheme, Tracking
 import sys, os, traceback
+from qtools.regularizers import reg_loss
 
 def workflow(output_dims,reg_strength, reg_temperatur):
     #treefile= "/data/joscha/output/qtools/TANGO1_sheet_Helix_residues_no_outlier_names_thresh0aa_333_annotatedname/treetest.ph"
@@ -36,7 +37,7 @@ def workflow(output_dims,reg_strength, reg_temperatur):
     # variables for training 
     learning_rate = 0.0001
     batch_size = 1
-    epochs = 4
+    epochs = 5
     mode='quartet'
 
     # file with training sequences 
@@ -99,10 +100,11 @@ def workflow(output_dims,reg_strength, reg_temperatur):
     # set up model 
     vec_len = data.get_veclen()
     singlemodel = qt.fully_connected(vec_len,mean_vector, reg_strength=reg_strength,reg_temperatur=reg_temperatur, output_dims=output_dims)
-
+    entropy_reg = singlemodel.entropy_reg
     # build quartetnet or siamesenet
     multimodel = Multimodel.from_basemodel(singlemodel.model)
-    multimodel.compile(optimizer=Nadam(learning_rate=0.001), loss=loss_function, metrics=metrics)
+    layer = multimodel.basemodel.layers[-1]
+    multimodel.compile(optimizer=Nadam(learning_rate=0.001), loss=loss_function, metrics=metrics+[reg_loss(layer,entropy_reg)])
 
 
 
@@ -147,13 +149,14 @@ def workflow(output_dims,reg_strength, reg_temperatur):
     #t.writeall()
     t.write_species_names()
     print("outdir",out_dir)
-    
-
+    strengths = [0,0, 1,5,10, 15,20,25,30,35,40,45]
+    epochs=len(strengths)
     for e in range(epochs):
         # prepare training batches
         batches = data.batchmaker(minibatches, edge_distance, batch_size=batch_size) 
             
         # train quartetnet (or siamesenet)
+        entropy_reg.strength.assign(strengths[min(e, len(strengths) - 1)])
         multimodel.fit(batches, batch_size = batch_size)
         #os.makedirs(os.path.dirname(weights_path), exist_ok=True)
         # save model weights 
@@ -189,12 +192,14 @@ def workflow(output_dims,reg_strength, reg_temperatur):
         # you can immediately plot the results if you want 
         #t.plotall(e+1, 'test', plot_live=True)
         
-    os.system(f"python3 /data/joscha/qtoolsFork/Skripte/histogram.py {out_dir}weights/ {positions}") 
+    command=f"python3 /data/joscha/qtoolsFork/Skripte/histogram.py {out_dir}weights/ {positions}"
+    print(command)
+    os.system(command) 
     
 def main():
-    output_dims=6
-    reg_strength=0.005
-    reg_temperatur=0.87
+    output_dims=5
+    reg_strength=0
+    reg_temperatur=1
     workflow(output_dims,reg_strength,reg_temperatur)
 
 if __name__ == '__main__':

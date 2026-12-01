@@ -92,7 +92,7 @@ class quartetmodel(tf.keras.Model):
 
     def get_distance_matrix(self, prediction):
         """
-        Predict a pairwise distance matrix between two predicted featrue vectors
+        Predict a pairwise distance matrix between two predicted feature vectors
         """
         matrix = distance_matrix(prediction, prediction, p=1)
         return matrix
