@@ -333,16 +333,16 @@ def workflow(numberOfTaxa):
     #print(alignments)
     columnsofinterest=[i for i in range(alignments.get_alignment_length()) if "-" not in str(alignments[:,i])]
     #print("Columnsofinterest:", columnsofinterest)
-    # if len(columnsofinterest)< 80:
-    #     sorted_indices = [(i,gaps) for i, gaps in sorted(((i, c.count('-')) for i, c in enumerate(zip(*alignments))), key=lambda x: x[1]) if gaps > 0]
+    if len(columnsofinterest)< 160:
+         sorted_indices = [(i,gaps) for i, gaps in sorted(((i, c.count('-')) for i, c in enumerate(zip(*alignments))), key=lambda x: x[1]) if gaps > 0]
 
-    #     current=0
-    #     while len(columnsofinterest)< 80 and current < len(sorted_indices):
-    #         columnsofinterest.append(sorted_indices[current][0])
-    #         print(sorted_indices[current][1])
-    #         current+=1
-    #     print(sorted_indices)
-    #     columnsofinterest.sort()
+         current=0
+         while len(columnsofinterest)< 160 and current < len(sorted_indices):
+             columnsofinterest.append(sorted_indices[current][0])
+             print(sorted_indices[current][1])
+             current+=1
+         print(sorted_indices)
+         columnsofinterest.sort()
     mtx_vectors=build_dstmtxs(columnsofinterest,alignments,structures, names_struct)
     print(len(mtx_vectors), train_names)
     print("mtx_vector:",len(mtx_vectors[0]), len(columnsofinterest))

@@ -16,15 +16,29 @@ from tensorflow.keras import regularizers
 #         logs["h_mean"] = float(tf.reduce_mean(h))
 #         print(f"h per neuron: {h.numpy().round(3)}  var={logs['h_var']:.2e}")
 
-def reg_loss(layer, reg):
-    def regloss(y_true, y_pred):
-        # regularization term(s) of this layer, i.e. strength * penalty
-        return tf.add_n(layer.losses)
 
-    return regloss
+
+def make_reg_metrics(layer, reg):
+    def _h():
+        k = layer.kernel
+        p = tf.nn.softmax(k * reg.mean_vector[:, None] / reg.temperature, axis=0)
+        H = -tf.reduce_sum(p * tf.math.log(p + reg.epsilon), axis=0)
+        return H / tf.math.log(float(k.shape[0]))      # normalized entropy per neuron
+
+    def regloss(y_true, y_pred):
+        return tf.add_n(layer.losses)                   # strength * penalty
+
+    def h_var(y_true, y_pred):
+        epsilon=1e-9
+        return reg.strength*tf.sqrt(epsilon+tf.math.reduce_variance(_h()))
+
+    def h_mean(y_true, y_pred):
+        return reg.strength*tf.reduce_mean(_h())
+
+    return [regloss, h_var, h_mean]
 
 class WeightEntropyRegularizer(regularizers.Regularizer):
-    def __init__(self, mean_vector, strength=0, epsilon=1e-8, temperature=1):
+    def __init__(self, mean_vector, strength=0, epsilon=1e-9, temperature=1):
         """
         mean_vector: 1D array/tensor, shape (input_dim,)
                      mean of each input position across all training vectors
@@ -47,9 +61,9 @@ class WeightEntropyRegularizer(regularizers.Regularizer):
         entropy_per_output = -tf.reduce_sum(probs * tf.math.log(probs + self.epsilon), axis=0)
         h = entropy_per_output / tf.math.log(tf.cast(tf.shape(kernel)[0], tf.float32))
         
-        var = tf.sqrt(self.epsilon + tf.math.reduce_variance(h))
+        var = tf.sqrt(tf.math.reduce_variance(h))
         mean = tf.reduce_mean(h)
-        return self.strength * var
+        return self.strength * (8*var+ 0.0002*mean)
         #return self.strength * tf.reduce_mean(entropy_per_output)
 
     def get_config(self):

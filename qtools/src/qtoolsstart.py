@@ -11,7 +11,7 @@ from qtools.lossfunctions import  siamloss_siamnet, Xsq_SiamReg, siamloss, eloss
 from qtools.quartettroutines import siamesemodel, quartetmodel
 from qtools.data_tracking import metadata, mutationscheme, Tracking
 import sys, os, traceback
-from qtools.regularizers import reg_loss
+from qtools.regularizers import make_reg_metrics
 
 def workflow(output_dims,reg_strength, reg_temperatur):
     #treefile= "/data/joscha/output/qtools/TANGO1_sheet_Helix_residues_no_outlier_names_thresh0aa_333_annotatedname/treetest.ph"
@@ -104,7 +104,7 @@ def workflow(output_dims,reg_strength, reg_temperatur):
     # build quartetnet or siamesenet
     multimodel = Multimodel.from_basemodel(singlemodel.model)
     layer = multimodel.basemodel.layers[-1]
-    multimodel.compile(optimizer=Nadam(learning_rate=0.001), loss=loss_function, metrics=metrics+[reg_loss(layer,entropy_reg)])
+    multimodel.compile(optimizer=Nadam(learning_rate=0.001), loss=loss_function, metrics=metrics+make_reg_metrics(layer, entropy_reg))
 
 
 
@@ -149,7 +149,7 @@ def workflow(output_dims,reg_strength, reg_temperatur):
     #t.writeall()
     t.write_species_names()
     print("outdir",out_dir)
-    strengths = [0,0, 1,5,10, 15,20,25,30,35,40,45]
+    strengths = [0,25,100,400,1600,6400,25600]
     epochs=len(strengths)
     for e in range(epochs):
         # prepare training batches
